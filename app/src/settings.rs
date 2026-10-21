@@ -72,6 +72,8 @@ pub struct Settings {
     pub minor_convention: MinorConvention,
     pub is_sidebar_collapsed: bool,
     pub reopen_tabs: bool,
+    /// Where URL downloads and recordings go; `None` is `default_sources_dir()`.
+    pub sources_dir: Option<PathBuf>,
 }
 
 pub const BARS_PER_ROW: [usize; 3] = [2, 4, 8];
@@ -103,6 +105,7 @@ impl Settings {
             },
             is_sidebar_collapsed: bool_of("isSidebarCollapsed") == Some(true),
             reopen_tabs: bool_of("reopenTabs") != Some(false),
+            sources_dir: Some(str_of("sourcesDir")).filter(|dir| !dir.is_empty()).map(PathBuf::from),
         }
     }
 
@@ -128,6 +131,10 @@ impl Settings {
             ("isSidebarCollapsed".into(), self.is_sidebar_collapsed.into()),
             ("reopenTabs".into(), self.reopen_tabs.into()),
         ]);
+        match &self.sources_dir {
+            Some(dir) => json.insert("sourcesDir".into(), dir.to_string_lossy().into()),
+            None => json.remove("sourcesDir"),
+        };
         Value::Object(json)
     }
 
@@ -139,6 +146,11 @@ impl Settings {
             .unwrap_or(Value::Null);
         Settings::parse(&saved)
     }
+}
+
+/// `~/Music/madsister`, where the user finds the downloads and recordings back.
+pub fn default_sources_dir() -> PathBuf {
+    dirs::audio_dir().or_else(dirs::home_dir).unwrap_or_default().join("madsister")
 }
 
 /// The app's config folder, where the Tauri app (identifier `dev.dericbourg.madsister`) kept it.
@@ -168,6 +180,7 @@ mod tests {
                 minor_convention: MinorConvention::Relative,
                 is_sidebar_collapsed: false,
                 reopen_tabs: true,
+                sources_dir: None,
             }
         );
     }
@@ -177,7 +190,8 @@ mod tests {
         // Given settings.json as the app wrote it
         let saved = json!({
             "style": "latin", "barsPerRow": 8, "lowConfidenceThreshold": 0.3, "compactPrint": true, "font": "patrick-hand",
-            "minorConvention": "tonic", "isSidebarCollapsed": true, "reopenTabs": false
+            "minorConvention": "tonic", "isSidebarCollapsed": true, "reopenTabs": false,
+            "sourcesDir": "/music/mine"
         });
 
         // When / Then
@@ -192,6 +206,7 @@ mod tests {
                 minor_convention: MinorConvention::Tonic,
                 is_sidebar_collapsed: true,
                 reopen_tabs: false,
+                sources_dir: Some(PathBuf::from("/music/mine")),
             }
         );
     }
@@ -202,7 +217,7 @@ mod tests {
         let saved = json!({ "style": "fr", "theme": "dark" });
         let settings = Settings::parse(&json!({
             "style": "intl", "barsPerRow": 2, "lowConfidenceThreshold": 0.25, "compactPrint": true, "font": "kalam",
-            "minorConvention": "tonic", "isSidebarCollapsed": true, "reopenTabs": false
+            "minorConvention": "tonic", "isSidebarCollapsed": true, "reopenTabs": false, "sourcesDir": "/music/mine"
         }));
 
         // When writing them over it
@@ -212,6 +227,9 @@ mod tests {
         assert_eq!(written["theme"], "dark");
         assert_eq!(Settings::parse(&written), settings);
         assert_eq!(Settings::parse(&Settings::parse(&Value::Null).write_over(&Value::Null)), Settings::parse(&Value::Null));
+
+        // And going back to the default drops the saved folder
+        assert!(Settings::parse(&Value::Null).write_over(&written).get("sourcesDir").is_none());
     }
 
     #[test]

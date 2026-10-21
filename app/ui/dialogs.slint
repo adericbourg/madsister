@@ -1,6 +1,6 @@
 // The app's dialogs: Preferences (F-UI-3), About (F-UI-5).
 
-import { Button, CheckBox, ComboBox, SpinBox, Palette } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, SpinBox, Palette } from "std-widgets.slint";
 
 /// The user settings as the Preferences dialog edits them (settings.rs `Settings`, converted in main.rs).
 export struct PreferencesView {
@@ -13,6 +13,8 @@ export struct PreferencesView {
     threshold-percent: int,
     compact-print: bool,
     reopen-tabs: bool,
+    /// Where downloads and recordings go.
+    sources-dir: string,
 }
 
 /// A card over the window, closed by Escape; whatever is behind it can't be clicked.
@@ -65,6 +67,9 @@ component Label inherits Text {
 export component PreferencesDialog inherits Modal {
     in property <PreferencesView> saved;
     callback save(PreferencesView);
+    /// The folder field is for the user to pick one; `saved.sources-dir` is the field's text again.
+    callback browse-sources();
+    callback show-sources(string);
     title: @tr("Preferences");
     Label { text: @tr("Chord style"); }
     style := ComboBox {
@@ -107,6 +112,23 @@ export component PreferencesDialog inherits Modal {
         text: @tr("Reopen previous tabs on launch");
         checked: saved.reopen-tabs;
     }
+    Label { text: @tr("Folder of downloads and recordings"); }
+    HorizontalLayout {
+        spacing: 8px;
+        sources := LineEdit {
+            text: saved.sources-dir;
+            accessible-label: @tr("Folder of downloads and recordings");
+        }
+        Button {
+            text: @tr("Browse…");
+            clicked => { root.browse-sources(); }
+        }
+        Button {
+            text: @tr("Show");
+            clicked => { root.show-sources(sources.text); }
+        }
+    }
+    changed saved => { sources.text = saved.sources-dir; }
     HorizontalLayout {
         alignment: end;
         spacing: 8px;
@@ -126,6 +148,7 @@ export component PreferencesDialog inherits Modal {
                     threshold-percent: threshold.value,
                     compact-print: compact.checked,
                     reopen-tabs: reopen.checked,
+                    sources-dir: sources.text,
                 });
             }
         }

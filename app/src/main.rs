@@ -302,9 +302,13 @@ fn show_question(app: &AppWindow, state: &State) {
     app.set_confirm_action(action.into());
 }
 
-/// Where downloads and recordings go: the app's local data folder, as the Tauri app had it.
-fn sources_dir() -> std::path::PathBuf {
-    dirs::data_local_dir().unwrap_or_default().join("dev.dericbourg.madsister").join("sources")
+/// Where downloads and recordings go: the setting, else `~/Music/madsister`. Created when missing.
+fn sources_dir(settings: &Settings) -> std::path::PathBuf {
+    let dir = settings.sources_dir.clone().unwrap_or_else(madsister::settings::default_sources_dir);
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        eprintln!("can't create {}: {e}", dir.display());
+    }
+    dir
 }
 
 /// A feature ("Detect sections", "Accurate") can run: always in dev or with `MADSISTER_ENGINE`, else once installed.
@@ -484,7 +488,7 @@ fn wire_start(app: &AppWindow, state: &Rc<RefCell<State>>) {
         importer.accurate = ui.get_accurate();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let has = |f: &str| engine_has(state.engine.as_ref(), f);
-        let next = importer.run(&sources_dir(), &recording_name(now), has, Path::exists);
+        let next = importer.run(&sources_dir(&state.settings), &recording_name(now), has, Path::exists);
         follow(&app, state, next);
     });
     let (weak, st) = (app.as_weak(), state.clone());
@@ -820,6 +824,7 @@ fn preferences_view(settings: &Settings) -> PreferencesView {
         threshold_percent: (settings.low_confidence_threshold * 100.0).round() as i32,
         compact_print: settings.compact_print,
         reopen_tabs: settings.reopen_tabs,
+        sources_dir: settings.sources_dir.clone().unwrap_or_else(madsister::settings::default_sources_dir).to_string_lossy().as_ref().into(),
     }
 }
 
@@ -833,6 +838,8 @@ fn settings_of(view: &PreferencesView, settings: &Settings) -> Settings {
         low_confidence_threshold: f64::from(view.threshold_percent) / 100.0,
         compact_print: view.compact_print,
         reopen_tabs: view.reopen_tabs,
+        sources_dir: Some(PathBuf::from(view.sources_dir.as_str()))
+            .filter(|dir| !dir.as_os_str().is_empty() && *dir != madsister::settings::default_sources_dir()),
         ..settings.clone()
     }
 }
@@ -1317,6 +1324,31 @@ fn wire_tabs(app: &AppWindow, state: &Rc<RefCell<State>>) {
         apply_settings(&app, &mut state);
         refresh(&app, &mut state);
         focus_grid_when_idle(&app, &state);
+    });
+    let weak = app.as_weak();
+    app.on_browse_sources(move || {
+        let (weak, dialog) = (weak.clone(), rfd::AsyncFileDialog::new());
+        if let Err(e) = slint::spawn_local(async move {
+            let Some(dir) = dialog.pick_folder().await else { return };
+            if let Some(app) = weak.upgrade() {
+                let mut view = app.get_preferences();
+                view.sources_dir = dir.path().to_string_lossy().as_ref().into();
+                app.set_preferences(view);
+            }
+        }) {
+            eprintln!("can't open the folder dialog: {e}");
+        }
+    });
+    let (weak, st) = (app.as_weak(), state.clone());
+    app.on_show_sources(move |dir| {
+        let dir = PathBuf::from(dir.as_str());
+        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|()| opener::open(&dir).map_err(std::io::Error::other))
+            && let Some(app) = weak.upgrade()
+        {
+            let mut state = st.borrow_mut();
+            state.tab_mut().error = format!("Can't show {}: {e}", dir.display());
+            refresh(&app, &mut state);
+        }
     });
     let (weak, st) = (app.as_weak(), state.clone());
     app.on_open_url(move |url| {

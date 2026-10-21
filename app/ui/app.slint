@@ -232,6 +232,8 @@ export component AppWindow inherits Window {
     /// The settings the Preferences dialog opens with.
     in property <PreferencesView> preferences;
     callback preferences-saved(PreferencesView);
+    callback browse-sources();
+    callback show-sources(string);
     /// The app's version, for About.
     in property <string> version;
     callback open-url(string);
@@ -630,6 +632,8 @@ export component AppWindow inherits Window {
             root.focus-grid();
         }
         save(view) => { root.preferences-saved(view); }
+        browse-sources => { root.browse-sources(); }
+        show-sources(dir) => { root.show-sources(dir); }
     }
 
     if dialog == Dialog.about: AboutDialog {
