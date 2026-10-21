@@ -52,6 +52,12 @@ madsister print --compact --font kalam --bars-per-row 8 --out-dir ~/pdf song.mad
 - It opens no window, so it runs without a desktop session too. On macOS, the command is inside the app:
   `/Applications/madsister.app/Contents/MacOS/madsister print …`.
 
+## Downloads and recordings
+
+URL imports and recordings are saved in `~/Music/madsister`; change the folder in **Preferences**. Earlier builds
+kept them in the app's data folder (`~/.local/share/dev.dericbourg.madsister/sources`); `scripts/migrate-sources.sh
+[DEST]` moves them to the new folder.
+
 ## Install (Debian, Ubuntu)
 
 Add the apt repository once, and `apt upgrade` then keeps madsister up to date:
