@@ -147,7 +147,8 @@ def transcribe(
     bass_tau: float | None = None,
     second_tau: float | None = None,
 ) -> None:
-    """`second_tau`: BTC's chords fill in where the chord model is unsure (no-op when the chord model is BTC)."""
+    """`second_tau`: BTC's chords, from the full mix, fill in where the chord model is unsure (no-op when the chord model is
+    BTC)."""
     tracker = _adapter("beat tracker", _BEATS, beats)
     recognizer = _adapter("chord model", _CHORDS, chords)
     separator = _adapter("source separation", _SEPARATE, "demucs") if separate else None
@@ -169,7 +170,8 @@ def transcribe(
         events.progress("chords", 70)
         with _stdout_to_stderr():
             segments = recognizer.recognize(harmonic)
-            second = seconder.recognize(harmonic) if seconder else None
+            # BTC is trained on full mixes: on the Demucs stem it reads leftover notes as E:min7-type chords.
+            second = seconder.recognize(wav) if seconder else None
 
         events.progress("quantize", 90)
         chroma = add_heuristic.chroma(harmonic) if add_tau is not None else None

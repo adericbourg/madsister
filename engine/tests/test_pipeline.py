@@ -137,6 +137,7 @@ def test_main_of_transcribe_accurate_with_add_tau_and_bass_tau_uses_the_stems(fa
     assert code == 0
     assert ("separate", 20) in _stages(_lines(capfd))
     assert fakes["recognize"].name == "harmonic.wav"
+    assert fakes["second"].name == "decoded.wav"  # BTC reads the mix: on the stem it hears G as E:min7
     assert [p.name for p in bass_inputs] == ["bass.wav"]
     bars = [bar for s in json.loads(out.read_text())["sections"] for bar in s["bars"]]
     assert bars[0]["chords"][0]["chord"] == "C:add2/3"

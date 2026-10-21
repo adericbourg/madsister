@@ -185,8 +185,9 @@ def run_take(ref_id: str, combos: list[tuple], done: set) -> list[dict]:
         second_part = None
         if second_tau is not None:
             seconder = pipeline._adapter("chord model", pipeline._CHORDS, "btc")
+            # From the mix whatever `separate` is, as in `transcribe`: BTC misreads the stem.
             second_part = _cached(
-                cache / f"chords-btc-{input_name}.json", lambda: [dataclasses.astuple(s) for s in seconder.recognize(harmonic)]
+                cache / "chords-btc-mix.json", lambda: [dataclasses.astuple(s) for s in seconder.recognize(wav["value"])]
             )
             parts.append(second_part)
 
