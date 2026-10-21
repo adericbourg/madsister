@@ -22,6 +22,27 @@ def test_recognize_cnnlstm_of_synthetic_clip_finds_progression_on_most_bars(make
 
 
 @pytest.mark.slow
+def test_recognize_cnnlstm_of_silence_finds_no_chord(tmp_path):
+    import wave
+
+    from madsister_engine.chords.cnnlstm import recognize
+
+    # Given 6 s of digital silence
+    wav = tmp_path / "silence.wav"
+    with wave.open(str(wav), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(44100)
+        out.writeframes(bytes(2 * 6 * 44100))
+
+    # When
+    segments = recognize(wav)
+
+    # Then the down-weighted N still wins everywhere: no chord is invented
+    assert {s.label for s in segments} == {"N"}, segments
+
+
+@pytest.mark.slow
 def test_chord_list_templates_all_decode_to_distinct_known_chords():
     import sys
 
