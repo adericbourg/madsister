@@ -7,7 +7,7 @@ uv sync --group beats-allinone --group chords-btc   # a beat tracker and a chord
 uv run madsister-engine transcribe song.mp3 --out song.madsister.json
 ```
 The app (dev build) runs `uv run --project engine --no-sync madsister-engine` (plain `uv run` re-syncs and drops the model
-groups), so sync once with `uv sync --group beats-madmom --group chords-cnnlstm` (+ `--group beats-allinone` for sections),
+groups), so sync once with `uv sync --group beats-madmom --group chords-cnnlstm --group chords-btc` (+ `--group beats-allinone` for sections),
 or set `MADSISTER_ENGINE` to another command line.
 
 `setup` downloads the model weights and repos once into `$MADSISTER_MODELS_DIR` (default `~/.cache/madsister/models`);

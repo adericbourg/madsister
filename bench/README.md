@@ -41,7 +41,9 @@ uv run --project engine python bench/run.py --add-tau 0.3,0.4,0.5,0.6,0.7
 ```
 
 Every installed combination (beat tracker × chord model × Demucs no/yes, each also with every `--add-tau` value and every
-`--bass-tau` value) runs on every take. `--bass-tau 1.5,2` also runs the bass (slash chord) detection, on the Demucs bass
+`--bass-tau` value, and every `--second-tau` value) runs on every take. `--second-tau 0.3` also lets BTC's chords replace
+the chord model's on the beats where its confidence is below τ and BTC's is higher (`transcribe` does it at 0.3).
+`--bass-tau 1.5,2` also runs the bass (slash chord) detection, on the Demucs bass
 stem when separating, on the mix otherwise. Quick runs: `--limit 2` (first takes), `--combos madmom+btc,allinone+cnnlstm+demucs`. It needs every model
 group installed (`uv sync` with all the `--group`s: a single `--group` removes the others) and `mir_eval` (`chords-btc`).
 

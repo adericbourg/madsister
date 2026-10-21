@@ -3,6 +3,7 @@ from madsister_engine.quantize import (
     bars_from_beats,
     beat_labels,
     build_song,
+    second_opinion,
     sections_from_segments,
     simplify,
 )
@@ -128,3 +129,31 @@ def test_build_song_of_compound_unit_writes_tracker_beats_as_three_eighths():
     assert song.meta.meter == Meter(6, 8)
     assert [_chords(b) for b in bars] == [[("C:maj", 6)], [("C:maj", 6)], [("G:maj", 12)]]
     assert [b.meter for b in bars] == [None, None, Meter(12, 8)]
+
+
+def test_second_opinion_takes_the_secondary_only_where_the_primary_is_unsure_and_the_secondary_surer():
+    # Given 4 beats: a sure C, an unsure N, an unsure F the secondary is even less sure of, a sure G
+    beats = [0.0, 0.5, 1.0, 1.5]
+    primary = [
+        ChordSegment(0.0, 0.5, "C:maj", 0.9),
+        ChordSegment(0.5, 1.0, "N", 0.2),
+        ChordSegment(1.0, 1.5, "F:maj", 0.25),
+        ChordSegment(1.5, 2.0, "G:maj", 0.8),
+    ]
+    secondary = [
+        ChordSegment(0.0, 0.5, "A:min", 0.95),
+        ChordSegment(0.5, 1.0, "F:maj", 0.5),
+        ChordSegment(1.0, 1.5, "D:min", 0.1),
+        ChordSegment(1.5, 2.0, "E:min", 0.9),
+    ]
+
+    # When
+    merged = second_opinion(primary, secondary, beats, 0.3)
+
+    # Then only the unsure N becomes the secondary's F, one segment per beat
+    assert merged == [
+        ChordSegment(0.0, 0.5, "C:maj", 0.9),
+        ChordSegment(0.5, 1.0, "F:maj", 0.5),
+        ChordSegment(1.0, 1.5, "F:maj", 0.25),
+        ChordSegment(1.5, 2.0, "G:maj", 0.8),
+    ]

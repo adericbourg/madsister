@@ -26,8 +26,8 @@ def _stages(lines):
 
 @pytest.fixture
 def fakes(monkeypatch):
-    """The default tracker (writing to fd 1, as all-in-one does) and chord model replaced by fixed outputs matching the synthetic
-    clip; every group reported installed."""
+    """The default tracker (writing to fd 1, as all-in-one does) and chord models (cnnlstm, BTC as the second opinion)
+    replaced by fixed outputs matching the synthetic clip; every group reported installed."""
     calls = {}
 
     def track(wav, meter=None):
@@ -39,8 +39,13 @@ def fakes(monkeypatch):
         calls["recognize"] = wav
         return [ChordSegment(2.0 * i, 2.0 * i + 2, label, 0.9) for i, label in enumerate(PROGRESSION)]
 
+    def second(wav):
+        calls["second"] = wav
+        return [ChordSegment(2.0 * i, 2.0 * i + 2, label, 0.5) for i, label in enumerate(PROGRESSION)]
+
     monkeypatch.setitem(sys.modules, "madsister_engine.beats.madmom_tracker", types.SimpleNamespace(track=track))
     monkeypatch.setitem(sys.modules, "madsister_engine.chords.cnnlstm", types.SimpleNamespace(recognize=recognize))
+    monkeypatch.setitem(sys.modules, "madsister_engine.chords.btc", types.SimpleNamespace(recognize=second))
     monkeypatch.setattr(pipeline, "_installed", lambda module: True)
     return calls
 
@@ -84,6 +89,26 @@ def test_main_of_transcribe_emits_stages_in_order_and_writes_song(fakes, make_wa
     assert fakes["track"][1] == 2
     assert song["meta"]["meter"] == {"beats": 6, "unit": 8}
     assert {slot["beats"] for s in song["sections"] for bar in s["bars"] for slot in bar["chords"]} == {6}
+
+
+def test_main_of_transcribe_takes_btc_chords_where_cnnlstm_is_unsure(fakes, make_wav, tmp_path, monkeypatch):
+    # Given cnnlstm unsure of its N on bar 2 (BTC, the fake second opinion, hears the progression's G there at 0.5)
+    def recognize(wav):
+        return [
+            ChordSegment(2.0 * i, 2.0 * i + 2, *(("N", 0.2) if i == 1 else (label, 0.9))) for i, label in enumerate(PROGRESSION)
+        ]
+
+    monkeypatch.setitem(sys.modules, "madsister_engine.chords.cnnlstm", types.SimpleNamespace(recognize=recognize))
+    out = tmp_path / "s.json"
+
+    # When
+    code = cli.main(["transcribe", str(make_wav()), "--out", str(out)])
+
+    # Then BTC fills bar 2 in, and the confident bars keep cnnlstm's chords
+    bars = [bar for s in json.loads(out.read_text())["sections"] for bar in s["bars"]]
+    assert code == 0
+    assert [bar["chords"][0]["chord"] for bar in bars] == PROGRESSION
+    assert bars[1]["chords"][0]["confidence"] == 0.5
 
 
 def test_main_of_transcribe_accurate_with_add_tau_and_bass_tau_uses_the_stems(fakes, make_wav, tmp_path, capfd, monkeypatch):

@@ -59,6 +59,21 @@ def beat_labels(chords: list[ChordSegment], beats: list[float]) -> list[tuple[st
     return labels
 
 
+def second_opinion(
+    primary: list[ChordSegment], secondary: list[ChordSegment], beats: list[float], tau: float
+) -> list[ChordSegment]:
+    """One segment per beat: the primary label, or the secondary's where the primary's confidence is < tau and the
+    secondary's is higher (a passing chord the primary model barely sees)."""
+    period = statistics.median(b - a for a, b in zip(beats, beats[1:]))
+    segments = []
+    for start, end, first, second in zip(
+        beats, beats[1:] + [beats[-1] + period], beat_labels(primary, beats), beat_labels(secondary, beats)
+    ):
+        unsure = (first[1] or 0.0) < tau and (second[1] or 0.0) > (first[1] or 0.0)
+        segments.append(ChordSegment(start, end, *(second if unsure else first)))
+    return segments
+
+
 def _slots(labels: list[tuple[str, float | None]]) -> list[ChordSlot]:
     slots = []
     for label, group in itertools.groupby(labels, key=lambda item: item[0]):

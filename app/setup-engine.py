@@ -29,7 +29,7 @@ def run(*cmd):
 
 # --no-editable: the project dir may move (an AppImage mounts at a new path on every launch).
 sync = [uv, "sync", "--frozen", "--no-dev", "--no-editable", "--project", project,
-        "--group", "beats-madmom", "--group", "chords-cnnlstm", "--group", "fetch", "--group", "record"]
+        "--group", "beats-madmom", "--group", "chords-cnnlstm", "--group", "chords-btc", "--group", "fetch", "--group", "record"]
 for feature in GROUPS:  # uv sync is exact: it removes the features not passed
     if os.path.exists(marker := os.path.join(env, f".madsister-{feature}")):
         os.remove(marker)

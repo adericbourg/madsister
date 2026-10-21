@@ -12,7 +12,8 @@ def _transcribe(args: argparse.Namespace) -> int:
         raise FileNotFoundError(f"audio file not found: {args.audio}")
     separate = args.mode == "accurate"  # D7: accurate = the default models on the Demucs harmonic stem
     pipeline.transcribe(
-        args.audio, args.out, args.meter, not args.no_sections, args.beats, args.chords, separate, args.add_tau, args.bass_tau
+        args.audio, args.out, args.meter, not args.no_sections, args.beats, args.chords, separate, args.add_tau,
+        args.bass_tau, args.second_tau,
     )
     events.result(str(Path(args.out).resolve()))
     return 0
@@ -51,6 +52,8 @@ def _parser() -> argparse.ArgumentParser:
     transcribe.add_argument("--chords", choices=["auto", "btc", "cnnlstm"], default="auto", help=argparse.SUPPRESS)
     transcribe.add_argument("--add-tau", type=float, help=argparse.SUPPRESS)
     transcribe.add_argument("--bass-tau", type=float, help=argparse.SUPPRESS)
+    # BTC fills in where cnnlstm is unsure: the passing chords it misses (no GuitarSet regression at 0.3, higher adds junk).
+    transcribe.add_argument("--second-tau", type=float, default=0.3, help=argparse.SUPPRESS)
     transcribe.set_defaults(func=_transcribe)
 
     fetch = sub.add_parser("fetch", help="download audio from a URL")
@@ -61,7 +64,7 @@ def _parser() -> argparse.ArgumentParser:
     setup = sub.add_parser("setup", help="download the model weights once, for offline transcription")
     setup.add_argument("--sections", action="store_true", help="also all-in-one (section detection)")
     setup.add_argument("--separate", action="store_true", help="also Demucs (accurate mode)")
-    setup.add_argument("--all", action="store_true", help="every model, bench-only ones included")
+    setup.add_argument("--all", action="store_true", help="every model (all-in-one and Demucs)")
     setup.set_defaults(func=_setup)
 
     record = sub.add_parser("record", help="record from the microphone")

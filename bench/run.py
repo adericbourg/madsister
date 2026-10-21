@@ -1,6 +1,7 @@
 """Benchmark runner (spec §7, §8 M0): every installed pipeline combination on the reference set -> CSV + Markdown table.
 
-Run from the repo root: `uv run --project engine python bench/run.py [--limit N] [--combos madmom+btc,...] [--add-tau 0.3,0.5] [--bass-tau 1.5,2]`.
+Run from the repo root: `uv run --project engine python bench/run.py [--limit N] [--combos madmom+btc,...] [--add-tau 0.3,0.5] [--bass-tau 1.5,2]
+[--second-tau 0.3,0.5]`.
 
 Each expensive output is computed once per take and reused by every combination, cached as JSON under
 `bench/data/cache/<dataset>/<id>/` so an interrupted run resumes: decoded audio, Demucs stems, beats per tracker (always on
@@ -158,9 +159,10 @@ def run_take(ref_id: str, combos: list[tuple], done: set) -> list[dict]:
     wav = _cached(cache / "decode.json", lambda: str(decode(AUDIO / f"{ref_id}_mic.wav", cache)))
     chromas = {}  # (add|bass, input) -> (chroma, sec): cheap enough not to cache on disk
     rows = []
-    for beats, chords, separate, tau, bass_tau in combos:
+    for beats, chords, separate, tau, bass_tau, second_tau in combos:
         name = "+".join(
             [beats, chords] + ["demucs"] * separate + [f"tau{tau}"] * (tau is not None) + [f"bass{bass_tau}"] * (bass_tau is not None)
+            + [f"second{second_tau}"] * (second_tau is not None)
         )
         if (ref_id, name) in done:
             continue
@@ -180,6 +182,13 @@ def run_take(ref_id: str, combos: list[tuple], done: set) -> list[dict]:
             lambda: [dataclasses.astuple(s) for s in recognizer.recognize(harmonic)],
         )
         parts += [beat_part, chord_part]
+        second_part = None
+        if second_tau is not None:
+            seconder = pipeline._adapter("chord model", pipeline._CHORDS, "btc")
+            second_part = _cached(
+                cache / f"chords-btc-{input_name}.json", lambda: [dataclasses.astuple(s) for s in seconder.recognize(harmonic)]
+            )
+            parts.append(second_part)
 
         def chroma_of(kind, compute, path):
             if (kind, input_name) not in chromas:
@@ -195,9 +204,12 @@ def run_take(ref_id: str, combos: list[tuple], done: set) -> list[dict]:
         start = time.perf_counter()
         beat_result = BeatResult(**beat_part["value"])
         segments = [ChordSegment(*s) for s in chord_part["value"]]
+        second = [ChordSegment(*s) for s in second_part["value"]] if second_part else None
         # < 2 beats (all-in-one on one take) or no downbeat: no grid, scored as every slot to re-enter
         song = (
-            to_json(pipeline.to_song(ref_id, beat_result, segments, None, False, chroma, tau, bass_chroma, bass_tau))
+            to_json(pipeline.to_song(
+                ref_id, beat_result, segments, None, False, chroma, tau, bass_chroma, bass_tau, second, second_tau
+            ))
             if len(beat_result.beats) > 1 and beat_result.downbeats
             else None
         )
@@ -244,6 +256,7 @@ def main() -> None:
     parser.add_argument("--combos", help="comma-separated, e.g. madmom+btc,allinone+cnnlstm+demucs (default: all installed)")
     parser.add_argument("--add-tau", default="", help="comma-separated τ values: each combination is also run with them")
     parser.add_argument("--bass-tau", default="", help="comma-separated bass τ values, crossed with --add-tau the same way")
+    parser.add_argument("--second-tau", default="", help="comma-separated BTC second-opinion τ values, crossed the same way")
     parser.add_argument("--out", type=Path, help=f"CSV path (default: bench/results/<date>-{DATASET}.csv)")
     args = parser.parse_args()
 
@@ -256,7 +269,8 @@ def main() -> None:
         combos = [c for c in combos if "+".join([c[0], c[1]] + ["demucs"] * c[2]) in wanted]
     taus = [None] + [float(t) for t in args.add_tau.split(",") if t]
     bass_taus = [None] + [float(t) for t in args.bass_tau.split(",") if t]
-    combos = [(*c, tau, bass_tau) for c in combos for tau in taus for bass_tau in bass_taus]
+    second_taus = [None] + [float(t) for t in args.second_tau.split(",") if t]
+    combos = [(*c, *t) for c in combos for t in itertools.product(taus, bass_taus, second_taus)]
 
     out = args.out or BENCH / "results" / f"{datetime.date.today()}-{DATASET}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)

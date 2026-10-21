@@ -15,7 +15,7 @@ from pathlib import Path
 from madsister_engine import add_heuristic, bass, events
 from madsister_engine.beats import BeatResult
 from madsister_engine.decode import decode, tags
-from madsister_engine.quantize import ChordSegment, build_song, downbeat_starts
+from madsister_engine.quantize import ChordSegment, build_song, downbeat_starts, second_opinion
 from madsister_engine.song import Audio, Song, write
 
 # option -> (dependency group, module that only that group installs, adapter module). `auto` = first installed, in order:
@@ -65,14 +65,12 @@ def _stdout_to_stderr():
 
 
 def setup(has_sections: bool, has_separate: bool, is_all: bool) -> None:
-    """Download what the default models need (+ all-in-one with `has_sections`, + Demucs with `has_separate`, + the
-    bench-only ones with `is_all`) into `models_dir()`, so transcription then runs offline (D5). Each adapter's `prepare()`
+    """Download what the default models need (+ all-in-one with `has_sections`, + Demucs with `has_separate`, + all of
+    them with `is_all`) into `models_dir()`, so transcription then runs offline (D5). Each adapter's `prepare()`
     is idempotent."""
-    items = [("chord model", _CHORDS, "cnnlstm")]  # madmom ships its weights in the package
+    items = [("chord model", _CHORDS, "cnnlstm"), ("chord model", _CHORDS, "btc")]  # madmom ships its weights in the package
     if has_sections or is_all:
         items.append(("beat tracker", _BEATS, "allinone"))
-    if is_all:
-        items.append(("chord model", _CHORDS, "btc"))
     if has_separate or is_all:
         items.append(("source separation", _SEPARATE, "demucs"))
     for done, item in enumerate(items, 1):
@@ -99,13 +97,18 @@ def to_song(
     add_tau: float | None = None,
     bass_chroma: tuple | None = None,
     bass_tau: float | None = None,
+    second: list[ChordSegment] | None = None,
+    second_tau: float | None = None,
 ) -> Song:
     """Quantization (§3.3 steps 4-6, with 5b when `add_tau` is set, then the bass detection when `bass_tau` is): model
-    outputs -> Song. `chroma` = `add_heuristic.chroma`, `bass_chroma` = `bass.chroma`."""
+    outputs -> Song. `chroma` = `add_heuristic.chroma`, `bass_chroma` = `bass.chroma`. With `second_tau`, the `second`
+    model's chords replace `segments` on the beats where they are unsure (`quantize.second_opinion`)."""
     if len(beat_result.beats) < 2:
         raise ValueError("could not find beats in this audio")
     if not beat_result.downbeats:  # a short clip whose beats never reach position 1: no bar to cut
         raise ValueError("could not find bars in this audio")
+    if second_tau is not None:
+        segments = second_opinion(segments, second, beat_result.beats, second_tau)
     steps = [
         functools.partial(step, chroma=features[0], chroma_times=features[1], beats=beat_result.beats, tau=tau)
         for step, features, tau in (
@@ -142,10 +145,15 @@ def transcribe(
     separate: bool = False,
     add_tau: float | None = None,
     bass_tau: float | None = None,
+    second_tau: float | None = None,
 ) -> None:
+    """`second_tau`: BTC's chords fill in where the chord model is unsure (no-op when the chord model is BTC)."""
     tracker = _adapter("beat tracker", _BEATS, beats)
     recognizer = _adapter("chord model", _CHORDS, chords)
     separator = _adapter("source separation", _SEPARATE, "demucs") if separate else None
+    if chords == "btc":
+        second_tau = None
+    seconder = _adapter("chord model", _CHORDS, "btc") if second_tau is not None else None
 
     with tempfile.TemporaryDirectory() as tmp:
         events.progress("decode", 5)
@@ -161,11 +169,14 @@ def transcribe(
         events.progress("chords", 70)
         with _stdout_to_stderr():
             segments = recognizer.recognize(harmonic)
+            second = seconder.recognize(harmonic) if seconder else None
 
         events.progress("quantize", 90)
         chroma = add_heuristic.chroma(harmonic) if add_tau is not None else None
         bass_chroma = bass.chroma(low) if bass_tau is not None else None
-        song = to_song(Path(audio).stem, beat_result, segments, meter, has_sections, chroma, add_tau, bass_chroma, bass_tau)
+        song = to_song(
+            Path(audio).stem, beat_result, segments, meter, has_sections, chroma, add_tau, bass_chroma, bass_tau, second, second_tau
+        )
 
     with open(audio, "rb") as f:
         sha256 = hashlib.file_digest(f, "sha256").hexdigest()

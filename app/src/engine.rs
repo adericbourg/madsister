@@ -157,7 +157,7 @@ pub fn missing_dev_engine(command: &[String]) -> Option<String> {
     let installed = venv_engine(&Path::new(DEV_PROJECT).join(".venv")).exists();
     (command == engine_command(None, None) && !installed).then(|| {
         "the dev engine isn't installed: run `cd engine && uv sync --group beats-madmom --group chords-cnnlstm \
-         --group beats-allinone --group fetch --group record --group separate` (see CONTRIBUTING.md)"
+         --group chords-btc --group beats-allinone --group fetch --group record --group separate` (see CONTRIBUTING.md)"
             .into()
     })
 }

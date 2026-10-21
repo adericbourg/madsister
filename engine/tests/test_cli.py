@@ -217,25 +217,31 @@ def test_main_of_record_when_no_input_device_emits_error_without_writing(microph
 
 
 def test_main_of_setup_when_run_twice_downloads_default_models_once(monkeypatch, capfd, tmp_path):
-    from madsister_engine.chords import cnnlstm
+    from madsister_engine.chords import btc, cnnlstm
     from test_models import _publish_archive
 
-    # Given the default chord model's repo archive, and an empty models dir
+    # Given the default chord models' repo archives, and an empty models dir
     upstream = tmp_path / "upstream"
     sha256 = _publish_archive(upstream, "abc123", {"model.sdict": b"weights"})
     monkeypatch.setattr(cnnlstm, "_REPO", ("chord-cnn-lstm", upstream.as_uri(), "abc123", sha256))
+    btc_upstream = tmp_path / "btc-upstream"
+    btc_sha256 = _publish_archive(btc_upstream, "def456", {"model.pt": b"btc weights"})
+    monkeypatch.setattr(btc, "_REPO", ("btc-ismir19", btc_upstream.as_uri(), "def456", btc_sha256))
     monkeypatch.setattr(pipeline, "_installed", lambda module: True)
     monkeypatch.setenv("MADSISTER_MODELS_DIR", str(tmp_path / "models"))
 
     # When setup runs, then runs again with the archive gone
     first = cli.main(["setup"])
     (upstream / "archive" / "abc123.tar.gz").unlink()
+    (btc_upstream / "archive" / "def456.tar.gz").unlink()
     second = cli.main(["setup"])
 
-    # Then the repo is downloaded into the models dir, and the second run downloads nothing
+    # Then the repos are downloaded into the models dir, and the second run downloads nothing
     assert first == second == 0
     assert (tmp_path / "models" / "chord-cnn-lstm" / "model.sdict").read_bytes() == b"weights"
+    assert (tmp_path / "models" / "btc-ismir19" / "model.pt").read_bytes() == b"btc weights"
     expected = [
+        {"type": "progress", "stage": "setup", "pct": 50},
         {"type": "progress", "stage": "setup", "pct": 100},
         {"type": "result", "path": str(tmp_path / "models")},
     ]
@@ -258,9 +264,10 @@ def test_main_of_setup_with_sections_separate_or_all_prepares_more_models_with_p
     separate_prepared, prepared[:] = list(prepared), []
     everything = cli.main(["setup", "--all"])
 
-    # Then --sections adds all-in-one to the default models, --separate Demucs (accurate mode), --all the bench-only ones too
+    # Then --sections adds all-in-one to the default models (cnnlstm, BTC as its second opinion), --separate Demucs
+    # (accurate mode), --all both
     assert sections == separate == everything == 0
-    assert sections_prepared == ["chords.cnnlstm", "beats.allinone_tracker"]
-    assert separate_prepared == ["chords.cnnlstm", "separate"]
-    assert prepared == ["chords.cnnlstm", "beats.allinone_tracker", "chords.btc", "separate"]
-    assert [line.get("pct") for line in _lines(capfd)] == [50, 100, None, 50, 100, None, 25, 50, 75, 100, None]
+    assert sections_prepared == ["chords.cnnlstm", "chords.btc", "beats.allinone_tracker"]
+    assert separate_prepared == ["chords.cnnlstm", "chords.btc", "separate"]
+    assert prepared == ["chords.cnnlstm", "chords.btc", "beats.allinone_tracker", "separate"]
+    assert [line.get("pct") for line in _lines(capfd)] == [33, 66, 100, None, 33, 66, 100, None, 25, 50, 75, 100, None]
